@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2048 Pro: 5x5 Wildcard Edition</title>
+    <style>
+        :root {
+            --bg-color: #bbada0;
+            --tile-bg: #cdc1b4;
+            --text-dark: #776e65;
+            --text-light: #f9f6f2;
+            --wildcard-color: #f1c40f;
+        }
+        body {
+            background-color: #faf8ef;
+            font-family: "Clear Sans", "Helvetica Neue", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            touch-action: none;
+        }
+        .header {
+            width: 90vw;
+            max-width: 450px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .score-container {
+            background: var(--bg-color);
+            padding: 5px 15px;
+            border-radius: 6px;
+            color: white;
+            text-align: center;
+        }
+        #game-container {
+            position: relative;
+            width: 90vw;
+            height: 90vw;
+            max-width: 450px;
+            max-height: 450px;
+            background: var(--bg-color);
+            border-radius: 6px;
+            padding: 10px;
+            box-sizing: border-box;
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            grid-template-rows: repeat(5, 1fr);
+            gap: 8px;
+        }
+        .tile {
+            width: 100%;
+            height: 100%;
+            background: var(--tile-bg);
+            border-radius: 3px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            font-weight: bold;
+            color: var(--text-dark);
+        }
+        .tile[data-val="2"] { background: #eee4da; }
+        .tile[data-val="4"] { background: #ede0c8; }
+        .tile[data-val="8"] { background: #f2b179; color: var(--text-light); }
+        .tile[data-val="16"] { background: #f59563; color: var(--text-light); }
+        .tile[data-val="32"] { background: #f67c5f; color: var(--text-light); }
+        .tile[data-val="64"] { background: #f65e3b; color: var(--text-light); }
+        .tile[data-val="W"] { 
+            background: var(--wildcard-color); 
+            color: white; 
+            box-shadow: 0 0 10px rgba(241, 196, 15, 0.6);
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        .instructions {
+            margin-top: 15px;
+            color: var(--text-dark);
+            text-align: center;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1 style="margin:0">2048 <small>5x5</small></h1>
+        <div class="score-container">
+            <div style="font-size:12px">SCORE</div>
+            <div id="score" style="font-size:20px; font-weight:bold">0</div>
+        </div>
+    </div>
+    <div id="game-container"></div>
+    <div class="instructions">
+        滑動螢幕移動 | 每 5 次移動出現 <b>萬用方塊(W)</b>
+    </div>
+    <script>
+        class Game2048 {
+            constructor(size = 5) {
+                this.size = size;
+                this.grid = Array(size).fill().map(() => Array(size).fill(0));
+                this.score = 0;
+                this.moveCount = 0;
+                this.container = document.getElementById('game-container');
+                this.scoreDisplay = document.getElementById('score');
+                this.initGame();
+            }
+            initGame() {
+                this.addTile(); this.addTile();
+                this.render();
+            }
+            addTile() {
+                let empty = [];
+                for(let r=0; r<this.size; r++) for(let c=0; c<this.size; c++) if(this.grid[r][c]===0) empty.push({r,c});
+                if(empty.length) {
+                    let {r,c} = empty[Math.floor(Math.random()*empty.length)];
+                    this.grid[r][c] = (this.moveCount > 0 && this.moveCount % 5 === 0) ? 'W' : (Math.random() < 0.9 ? 2 : 4);
+                    if(this.grid[r][c] === 'W') this.moveCount = 0;
+                }
+            }
+            render() {
+                this.container.innerHTML = '';
+                this.scoreDisplay.innerText = this.score;
+                this.grid.forEach(row => row.forEach(val => {
+                    const t = document.createElement('div');
+                    t.className = 'tile';
+                    if(val) { t.innerText = val; t.setAttribute('data-val', val); }
+                    this.container.appendChild(t);
+                }));
+            }
+            move(dir) {
+                let changed = false;
+                this.moveCount++;
+                for(let i=0; i<this.size; i++) {
+                    let line = this.getLine(i, dir);
+                    let merged = this.merge(line);
+                    if(JSON.stringify(line) !== JSON.stringify(merged)) changed = true;
+                    this.setLine(i, dir, merged);
+                }
+                if(changed) { this.addTile(); this.render(); }
+            }
+            getLine(idx, dir) {
+                let l = [];
+                for(let j=0; j<this.size; j++) {
+                    if(dir==='UP') l.push(this.grid[j][idx]);
+                    if(dir==='DOWN') l.push(this.grid[this.size-1-j][idx]);
+                    if(dir==='LEFT') l.push(this.grid[idx][j]);
+                    if(dir==='RIGHT') l.push(this.grid[idx][this.size-1-j]);
+                }
+                return l;
+            }
+            setLine(idx, dir, m) {
+                for(let j=0; j<this.size; j++) {
+                    let v = m[j] || 0;
+                    if(dir==='UP') this.grid[j][idx] = v;
+                    if(dir==='DOWN') this.grid[this.size-1-j][idx] = v;
+                    if(dir==='LEFT') this.grid[idx][j] = v;
+                    if(dir==='RIGHT') this.grid[idx][this.size-1-j] = v;
+                }
+            }
+            merge(l) {
+                let n = l.filter(v=>v!==0), res = [];
+                for(let i=0; i<n.length; i++) {
+                    if(i<n.length-1) {
+                        if((n[i]==='W' && typeof n[i+1]==='number') || (n[i+1]==='W' && typeof n[i]==='number') || (n[i]===n[i+1] && n[i]!=='W')) {
+                            let val = (n[i]==='W'?n[i+1]:n[i]) * 2;
+                            res.push(val); this.score += val; i++; continue;
+                        }
+                    }
+                    res.push(n[i]);
+                }
+                return res;
+            }
+        }
+        const g = new Game2048();
+        window.addEventListener('keydown', e => {
+            if(e.key.includes('Arrow')) g.move(e.key.replace('Arrow','').toUpperCase());
+        });
+        let tx, ty;
+        window.addEventListener('touchstart', e => { tx=e.touches[0].clientX; ty=e.touches[0].clientY; });
+        window.addEventListener('touchend', e => {
+            let dx = e.changedTouches[0].clientX-tx, dy = e.changedTouches[0].clientY-ty;
+            if(Math.abs(dx)>30 || Math.abs(dy)>30) {
+                if(Math.abs(dx)>Math.abs(dy)) g.move(dx>0?'RIGHT':'LEFT');
+                else g.move(dy>0?'DOWN':'UP');
+            }
+        });
+    </script>
+</body>
+</html>
